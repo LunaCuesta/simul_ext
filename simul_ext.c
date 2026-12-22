@@ -131,8 +131,7 @@ static int Renombrar(EXT_ENTRADA_DIR *directorio,
 }
 
 /*
- * remove: frees the inode, the data block and the directory entry.
- * For now it only works with files of up to 1 block.
+ * remove: frees the inode, all its data blocks and the directory entry.
  * Returns 1 if something was modified, 0 on error.
  */
 static int Borrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
@@ -140,7 +139,7 @@ static int Borrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
                   const char *nombre)
 {
     int pos, j;
-    unsigned short int n, bloque;
+    unsigned short int n;
     EXT_SIMPLE_INODE *inodo;
 
     if (nombre[0] == '\0') {
@@ -155,16 +154,14 @@ static int Borrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
     n = directorio[pos].dir_inodo;
     inodo = &inodos->blq_inodos[n];
 
-    if (inodo->size_fichero > SIZE_BLOQUE) {
-        printf("Error: only 1-block files can be removed for now\n");
-        return 0;
-    }
+    /* Free every data block (their content does not need to be erased) */
+    for (j = 0; j < MAX_NUMS_BLOQUE_INODO; j++) {
+        unsigned short int bloque = inodo->i_nbloque[j];
 
-    /* Free the data block (its content does not need to be erased) */
-    bloque = inodo->i_nbloque[0];
-    if (bloque != NULL_BLOQUE) {
-        bm->bmap_bloques[bloque] = 0;
-        sb->s_free_blocks_count++;
+        if (bloque != NULL_BLOQUE) {
+            bm->bmap_bloques[bloque] = 0;
+            sb->s_free_blocks_count++;
+        }
     }
 
     /* Free the inode */

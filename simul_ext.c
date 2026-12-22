@@ -42,6 +42,20 @@ static void Info(const EXT_SIMPLE_SUPERBLOCK *sb)
     printf("First data block: %u\n", sb->s_first_data_block);
 }
 
+/* bytemaps: whole inode bytemap and first 25 entries of the block bytemap */
+static void Printbytemaps(const EXT_BYTE_MAPS *bm)
+{
+    int i;
+
+    printf("Inodes:      ");
+    for (i = 0; i < MAX_INODOS; i++)
+        printf("%d ", bm->bmap_inodos[i]);
+    printf("\nBlocks 0-24: ");
+    for (i = 0; i < 25; i++)
+        printf("%d ", bm->bmap_bloques[i]);
+    printf("\n");
+}
+
 int main(void)
 {
     EXT_SIMPLE_SUPERBLOCK ext_superblock;
@@ -102,6 +116,11 @@ int main(void)
 
         if (strcmp(orden, "info") == 0) {
             Info(&ext_superblock);
+            continue;
+        }
+
+        if (strcmp(orden, "bytemaps") == 0) {
+            Printbytemaps(&ext_bytemaps);
             continue;
         }
 

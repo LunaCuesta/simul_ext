@@ -33,6 +33,15 @@ static void SepararComando(char *linea, char **orden, char **arg1, char **arg2)
     if (*arg2 == NULL) *arg2 = vacio;
 }
 
+/* info: shows the superblock */
+static void Info(const EXT_SIMPLE_SUPERBLOCK *sb)
+{
+    printf("Block size:  %u bytes\n", sb->s_block_size);
+    printf("Inodes:      %u (free: %u)\n", sb->s_inodes_count, sb->s_free_inodes_count);
+    printf("Blocks:      %u (free: %u)\n", sb->s_blocks_count, sb->s_free_blocks_count);
+    printf("First data block: %u\n", sb->s_first_data_block);
+}
+
 int main(void)
 {
     EXT_SIMPLE_SUPERBLOCK ext_superblock;
@@ -90,6 +99,11 @@ int main(void)
 
         if (strcmp(orden, "exit") == 0)
             break;
+
+        if (strcmp(orden, "info") == 0) {
+            Info(&ext_superblock);
+            continue;
+        }
 
         printf("Error: unknown command '%s'\n", orden);
     }

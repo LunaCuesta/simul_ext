@@ -61,7 +61,7 @@ static void Printbytemaps(const EXT_BYTE_MAPS *bm)
  * Returns its directory index, or -1 if it does not exist.
  * Entry 0 ('.') is skipped, so it can never be renamed or removed.
  */
-static inline int BuscaFich(const EXT_ENTRADA_DIR *directorio, const char *nombre)
+static int BuscaFich(const EXT_ENTRADA_DIR *directorio, const char *nombre)
 {
     int i;
 
@@ -96,6 +96,59 @@ static void Directorio(const EXT_ENTRADA_DIR *directorio,
         }
         printf("\n");
     }
+}
+
+/*
+ * rename: changes only the directory entry.
+ * Returns 1 if the directory was modified, 0 on error.
+ */
+static int Renombrar(EXT_ENTRADA_DIR *directorio,
+                     const char *antiguo, const char *nuevo)
+{
+    int pos;
+
+    if (antiguo[0] == '\0' || nuevo[0] == '\0') {
+        printf("Usage: rename <old_name> <new_name>\n");
+        return 0;
+    }
+    pos = BuscaFich(directorio, antiguo);
+    if (pos < 0) {
+        printf("Error: file '%s' not found\n", antiguo);
+        return 0;
+    }
+    if (strlen(nuevo) >= LEN_NFICH) {
+        printf("Error: name too long (max %d characters)\n", LEN_NFICH - 1);
+        return 0;
+    }
+    if (BuscaFich(directorio, nuevo) >= 0 || strcmp(nuevo, ".") == 0) {
+        printf("Error: '%s' already exists\n", nuevo);
+        return 0;
+    }
+
+    memset(directorio[pos].dir_nfich, 0, LEN_NFICH);
+    strcpy(directorio[pos].dir_nfich, nuevo);
+    return 1;
+}
+
+/* Writes one structure at the start of the given block */
+static void GrabarBloque(FILE *fich, int bloque, const void *datos, size_t tam)
+{
+    if (fseek(fich, (long)bloque * SIZE_BLOQUE, SEEK_SET) != 0 ||
+        fwrite(datos, 1, tam, fich) != tam)
+        perror("Error writing the partition");
+}
+
+/* Saves superblock, bytemaps, inodes and directory to disk */
+static void GrabarMetadatos(FILE *fich, const EXT_SIMPLE_SUPERBLOCK *sb,
+                            const EXT_BYTE_MAPS *bm,
+                            const EXT_BLQ_INODOS *inodos,
+                            const EXT_ENTRADA_DIR *directorio)
+{
+    GrabarBloque(fich, 0, sb, sizeof(*sb));
+    GrabarBloque(fich, 1, bm, sizeof(*bm));
+    GrabarBloque(fich, 2, inodos, sizeof(*inodos));
+    GrabarBloque(fich, 3, directorio, MAX_FICHEROS * sizeof(*directorio));
+    fflush(fich);
 }
 
 int main(void)
@@ -168,6 +221,13 @@ int main(void)
 
         if (strcmp(orden, "dir") == 0) {
             Directorio(directorio, &ext_blq_inodos);
+            continue;
+        }
+
+        if (strcmp(orden, "rename") == 0) {
+            if (Renombrar(directorio, argumento1, argumento2))
+                GrabarMetadatos(fent, &ext_superblock, &ext_bytemaps,
+                                &ext_blq_inodos, directorio);
             continue;
         }
 

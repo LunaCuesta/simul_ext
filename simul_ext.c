@@ -130,6 +130,56 @@ static int Renombrar(EXT_ENTRADA_DIR *directorio,
     return 1;
 }
 
+/*
+ * remove: frees the inode, the data block and the directory entry.
+ * For now it only works with files of up to 1 block.
+ * Returns 1 if something was modified, 0 on error.
+ */
+static int Borrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
+                  EXT_BYTE_MAPS *bm, EXT_SIMPLE_SUPERBLOCK *sb,
+                  const char *nombre)
+{
+    int pos, j;
+    unsigned short int n, bloque;
+    EXT_SIMPLE_INODE *inodo;
+
+    if (nombre[0] == '\0') {
+        printf("Usage: remove <name>\n");
+        return 0;
+    }
+    pos = BuscaFich(directorio, nombre);
+    if (pos < 0) {
+        printf("Error: file '%s' not found\n", nombre);
+        return 0;
+    }
+    n = directorio[pos].dir_inodo;
+    inodo = &inodos->blq_inodos[n];
+
+    if (inodo->size_fichero > SIZE_BLOQUE) {
+        printf("Error: only 1-block files can be removed for now\n");
+        return 0;
+    }
+
+    /* Free the data block (its content does not need to be erased) */
+    bloque = inodo->i_nbloque[0];
+    if (bloque != NULL_BLOQUE) {
+        bm->bmap_bloques[bloque] = 0;
+        sb->s_free_blocks_count++;
+    }
+
+    /* Free the inode */
+    inodo->size_fichero = 0;
+    for (j = 0; j < MAX_NUMS_BLOQUE_INODO; j++)
+        inodo->i_nbloque[j] = NULL_BLOQUE;
+    bm->bmap_inodos[n] = 0;
+    sb->s_free_inodes_count++;
+
+    /* Delete the directory entry */
+    memset(directorio[pos].dir_nfich, 0, LEN_NFICH);
+    directorio[pos].dir_inodo = NULL_INODO;
+    return 1;
+}
+
 /* Writes one structure at the start of the given block */
 static void GrabarBloque(FILE *fich, int bloque, const void *datos, size_t tam)
 {
@@ -226,6 +276,14 @@ int main(void)
 
         if (strcmp(orden, "rename") == 0) {
             if (Renombrar(directorio, argumento1, argumento2))
+                GrabarMetadatos(fent, &ext_superblock, &ext_bytemaps,
+                                &ext_blq_inodos, directorio);
+            continue;
+        }
+
+        if (strcmp(orden, "remove") == 0) {
+            if (Borrar(directorio, &ext_blq_inodos, &ext_bytemaps,
+                       &ext_superblock, argumento1))
                 GrabarMetadatos(fent, &ext_superblock, &ext_bytemaps,
                                 &ext_blq_inodos, directorio);
             continue;

@@ -56,6 +56,48 @@ static void Printbytemaps(const EXT_BYTE_MAPS *bm)
     printf("\n");
 }
 
+/*
+ * Looks for a file by name (case sensitive).
+ * Returns its directory index, or -1 if it does not exist.
+ * Entry 0 ('.') is skipped, so it can never be renamed or removed.
+ */
+static inline int BuscaFich(const EXT_ENTRADA_DIR *directorio, const char *nombre)
+{
+    int i;
+
+    for (i = 1; i < MAX_FICHEROS; i++) {
+        if (directorio[i].dir_inodo != NULL_INODO &&
+            strncmp(directorio[i].dir_nfich, nombre, LEN_NFICH) == 0 &&
+            strlen(nombre) < LEN_NFICH)
+            return i;
+    }
+    return -1;
+}
+
+/* dir: lists every file with its size, inode and data blocks */
+static void Directorio(const EXT_ENTRADA_DIR *directorio,
+                       const EXT_BLQ_INODOS *inodos)
+{
+    int i, j;
+
+    for (i = 1; i < MAX_FICHEROS; i++) {
+        unsigned short int n = directorio[i].dir_inodo;
+        const EXT_SIMPLE_INODE *inodo;
+
+        if (n == NULL_INODO)
+            continue;
+        inodo = &inodos->blq_inodos[n];
+
+        printf("%-17s size: %-5u inode: %-3u blocks:",
+               directorio[i].dir_nfich, inodo->size_fichero, n);
+        for (j = 0; j < MAX_NUMS_BLOQUE_INODO; j++) {
+            if (inodo->i_nbloque[j] != NULL_BLOQUE)
+                printf(" %u", inodo->i_nbloque[j]);
+        }
+        printf("\n");
+    }
+}
+
 int main(void)
 {
     EXT_SIMPLE_SUPERBLOCK ext_superblock;
@@ -121,6 +163,11 @@ int main(void)
 
         if (strcmp(orden, "bytemaps") == 0) {
             Printbytemaps(&ext_bytemaps);
+            continue;
+        }
+
+        if (strcmp(orden, "dir") == 0) {
+            Directorio(directorio, &ext_blq_inodos);
             continue;
         }
 

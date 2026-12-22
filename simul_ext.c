@@ -13,6 +13,25 @@
 #include "headers.h"
 
 #define PARTITION_FILE "particion.bin"
+#define LONGITUD_COMANDO 100
+
+/*
+ * Splits a command line into command and up to two arguments.
+ * Missing parts are left as empty strings.
+ */
+static void SepararComando(char *linea, char **orden, char **arg1, char **arg2)
+{
+    const char *sep = " \t\r\n";
+    static char vacio[] = "";
+
+    *orden = strtok(linea, sep);
+    *arg1 = strtok(NULL, sep);
+    *arg2 = strtok(NULL, sep);
+
+    if (*orden == NULL) *orden = vacio;
+    if (*arg1 == NULL) *arg1 = vacio;
+    if (*arg2 == NULL) *arg2 = vacio;
+}
 
 int main(void)
 {
@@ -25,6 +44,8 @@ int main(void)
     EXT_DATOS datosfich[(MAX_BLOQUES_PARTICION)];
     FILE *fent;
     size_t leidos;
+    char linea[LONGITUD_COMANDO];
+    char *orden, *argumento1, *argumento2;
 
     /* Read the whole partition into memory in one go */
     fent = fopen(PARTITION_FILE, "r+b");
@@ -46,6 +67,32 @@ int main(void)
     /* The directory is smaller than a block: copy only its size */
     memcpy(directorio, &datosfich[3], sizeof(directorio));
     memcpy(memdatos, &datosfich[PRIM_BLOQUE_DATOS], sizeof(memdatos));
+
+    /* Command loop */
+    for (;;) {
+        printf(">> ");
+        fflush(stdout);
+        if (fgets(linea, sizeof(linea), stdin) == NULL)
+            break;                      /* end of input */
+
+        /* Discard the whole line if it does not fit in the buffer */
+        if (strchr(linea, '\n') == NULL && !feof(stdin)) {
+            int c;
+            while ((c = getchar()) != '\n' && c != EOF)
+                ;
+            printf("Error: command too long\n");
+            continue;
+        }
+
+        SepararComando(linea, &orden, &argumento1, &argumento2);
+        if (orden[0] == '\0')
+            continue;
+
+        if (strcmp(orden, "exit") == 0)
+            break;
+
+        printf("Error: unknown command '%s'\n", orden);
+    }
 
     fclose(fent);
     return 0;

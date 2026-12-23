@@ -251,6 +251,18 @@ static int PrimeraEntradaLibre(const EXT_ENTRADA_DIR *directorio)
     return -1;
 }
 
+/* Returns the first free data block (never blocks 0 to 3), or -1 */
+static int PrimerBloqueLibre(const EXT_BYTE_MAPS *bm)
+{
+    int i;
+
+    for (i = PRIM_BLOQUE_DATOS; i < (MAX_BLOQUES_PARTICION); i++) {
+        if (bm->bmap_bloques[i] == 0)
+            return i;
+    }
+    return -1;
+}
+
 /* copy: duplicates a file (new inode, new data blocks, new directory entry).
  Returns 1 if the partition was modified, 0 on error.*/
 static int Copiar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
@@ -258,9 +270,10 @@ static int Copiar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
                   EXT_DATOS *datos, FILE *fich,
                   const char *origen, const char *destino)
 {
-    int pos_orig, ino, ent;
+    int pos_orig, ino, ent, j, necesarios, libres;
+    EXT_SIMPLE_INODE *orig, *nuevo;
 
-    (void)inodos; (void)sb; (void)datos; (void)fich;   /* used in the next commits */
+    (void)fich;   /* used in the next commit */
 
     if (origen[0] == '\0' || destino[0] == '\0') {
         printf("Usage: copy <source> <destination>\n");
@@ -268,7 +281,7 @@ static int Copiar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
     }
     pos_orig = BuscaFich(directorio, origen);
     if (pos_orig < 0) {
-        printf("ERROR: File  %s not found\n", origen);
+        printf("ERROR: File %s not found\n", origen);
         return 0;
     }
     if (strlen(destino) >= LEN_NFICH) {
@@ -285,8 +298,52 @@ static int Copiar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
         printf("ERROR: no free inode or directory entry\n");
         return 0;
     }
-    printf("DEBUG: new inode %d, directory entry %d\n", ino, ent);  /* temporary */
-    return 0;
+
+    /* Count blocks needed and free blocks BEFORE changing anything */
+    orig = &inodos->blq_inodos[directorio[pos_orig].dir_inodo];
+    necesarios = 0;
+    for (j = 0; j < MAX_NUMS_BLOQUE_INODO; j++) {
+        if (orig->i_nbloque[j] != NULL_BLOQUE)
+            necesarios++;
+    }
+    libres = 0;
+    for (j = PRIM_BLOQUE_DATOS; j < (MAX_BLOQUES_PARTICION); j++) {
+        if (bm->bmap_bloques[j] == 0)
+            libres++;
+    }
+    if (libres < necesarios) {
+        printf("ERROR: not enough free blocks\n");
+        return 0;
+    }
+
+    /* New inode: same size, all pointers empty, marked as busy */
+    nuevo = &inodos->blq_inodos[ino];
+    nuevo->size_fichero = orig->size_fichero;
+    for (j = 0; j < MAX_NUMS_BLOQUE_INODO; j++)
+        nuevo->i_nbloque[j] = NULL_BLOQUE;
+    bm->bmap_inodos[ino] = 1;
+    sb->s_free_inodes_count--;
+
+    /* Copy each block, in order, into the first free block */
+    for (j = 0; j < MAX_NUMS_BLOQUE_INODO; j++) {
+        unsigned short int b_orig = orig->i_nbloque[j];
+        int b_nuevo;
+
+        if (b_orig == NULL_BLOQUE)
+            break;
+        b_nuevo = PrimerBloqueLibre(bm);
+        bm->bmap_bloques[b_nuevo] = 1;       /* mark it BEFORE the next search */
+        sb->s_free_blocks_count--;
+        nuevo->i_nbloque[j] = (unsigned short int)b_nuevo;
+        memcpy(&datos[b_nuevo], &datos[b_orig], SIZE_BLOQUE);
+        /* next commit: write this block to the file here */
+    }
+
+    /* Directory entry */
+    memset(directorio[ent].dir_nfich, 0, LEN_NFICH);
+    strcpy(directorio[ent].dir_nfich, destino);
+    directorio[ent].dir_inodo = (unsigned short int)ino;
+    return 1;
 }
 
 int main(void)

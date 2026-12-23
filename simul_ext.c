@@ -198,6 +198,36 @@ static void GrabarMetadatos(FILE *fich, const EXT_SIMPLE_SUPERBLOCK *sb,
     fflush(fich);
 }
 
+/*print: shows the content of a file, following its blocks in order*/
+static void Imprimir(const EXT_ENTRADA_DIR *directorio, const EXT_BLQ_INODOS *inodos, const EXT_DATOS *datos, const char *nombre){
+	int  pos, j;
+	unsigned int restante;
+	const EXT_SIMPLE_INODE *inodo;
+	if (nombre[0] == '\0'){
+		printf("Usage: print <name>\n");
+		return;
+	}
+	pos = BuscaFich(directorio, nombre);
+   	 if (pos < 0) {
+        	printf("ERROR: File  %s not found\n", nombre);
+        	return;
+    	}	
+   	 inodo = &inodos->blq_inodos[directorio[pos].dir_inodo];
+   	 restante = inodo->size_fichero;          /* bytes still to print */
+
+    	for (j = 0; j < MAX_NUMS_BLOQUE_INODO && restante > 0; j++) {
+        	unsigned short int bloque = inodo->i_nbloque[j];
+        	unsigned int n;
+
+        	if (bloque == NULL_BLOQUE || bloque >= (MAX_BLOQUES_PARTICION))
+        		 break;
+        	n = (restante < SIZE_BLOQUE) ? restante : SIZE_BLOQUE;
+       		fwrite(datos[bloque].dato, 1, n, stdout);   /* exactly n bytes */
+       		restante -= n;
+   	 }
+   	 printf("\n");
+}
+
 int main(void)
 {
     EXT_SIMPLE_SUPERBLOCK ext_superblock;
@@ -285,6 +315,11 @@ int main(void)
                                 &ext_blq_inodos, directorio);
             continue;
         }
+	
+	if (strcmp(orden, "print") == 0 || strcmp(orden, "imprimir") == 0) {
+        	Imprimir(directorio, &ext_blq_inodos, datosfich, argumento1);
+        	continue;
+        }	
 
         printf("Error: unknown command '%s'\n", orden);
     }

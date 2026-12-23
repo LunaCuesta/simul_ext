@@ -228,6 +228,67 @@ static void Imprimir(const EXT_ENTRADA_DIR *directorio, const EXT_BLQ_INODOS *in
    	 printf("\n");
 }
 
+/*Returns the first free inode, or -1 if there is none*/
+static int PrimerInodoLibre(const EXT_BYTE_MAPS *bm){
+	int i;
+
+	for (i=0; i< MAX_INODOS; i++){
+		if (bm->bmap_inodos[i]==0)
+			return i;
+	}
+	return -1;
+}
+
+/* Returns the first free directory entry (entry 0 is '.'), or -1 */
+static int PrimeraEntradaLibre(const EXT_ENTRADA_DIR *directorio)
+{
+    int i;
+
+    for (i = 1; i < MAX_FICHEROS; i++) {
+        if (directorio[i].dir_inodo == NULL_INODO)
+            return i;
+    }
+    return -1;
+}
+
+/* copy: duplicates a file (new inode, new data blocks, new directory entry).
+ Returns 1 if the partition was modified, 0 on error.*/
+static int Copiar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
+                  EXT_BYTE_MAPS *bm, EXT_SIMPLE_SUPERBLOCK *sb,
+                  EXT_DATOS *datos, FILE *fich,
+                  const char *origen, const char *destino)
+{
+    int pos_orig, ino, ent;
+
+    (void)inodos; (void)sb; (void)datos; (void)fich;   /* used in the next commits */
+
+    if (origen[0] == '\0' || destino[0] == '\0') {
+        printf("Usage: copy <source> <destination>\n");
+        return 0;
+    }
+    pos_orig = BuscaFich(directorio, origen);
+    if (pos_orig < 0) {
+        printf("ERROR: File  %s not found\n", origen);
+        return 0;
+    }
+    if (strlen(destino) >= LEN_NFICH) {
+        printf("ERROR: name too long (max %d characters)\n", LEN_NFICH - 1);
+        return 0;
+    }
+    if (BuscaFich(directorio, destino) >= 0 || strcmp(destino, ".") == 0) {
+        printf("ERROR: File  %s already exists\n", destino);
+        return 0;
+    }
+    ino = PrimerInodoLibre(bm);
+    ent = PrimeraEntradaLibre(directorio);
+    if (ino < 0 || ent < 0) {
+        printf("ERROR: no free inode or directory entry\n");
+        return 0;
+    }
+    printf("DEBUG: new inode %d, directory entry %d\n", ino, ent);  /* temporary */
+    return 0;
+}
+
 int main(void)
 {
     EXT_SIMPLE_SUPERBLOCK ext_superblock;
@@ -314,12 +375,19 @@ int main(void)
                 GrabarMetadatos(fent, &ext_superblock, &ext_bytemaps,
                                 &ext_blq_inodos, directorio);
             continue;
+
         }
 	
 	if (strcmp(orden, "print") == 0 || strcmp(orden, "imprimir") == 0) {
         	Imprimir(directorio, &ext_blq_inodos, datosfich, argumento1);
         	continue;
         }	
+	
+	if (strcmp(orden, "copy") == 0 || strcmp(orden, "Copy") == 0) {
+            Copiar(directorio, &ext_blq_inodos, &ext_bytemaps, &ext_superblock,
+                   datosfich, fent, argumento1, argumento2);
+            continue;
+        }
 
         printf("Error: unknown command '%s'\n", orden);
     }

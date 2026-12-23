@@ -273,7 +273,6 @@ static int Copiar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
     int pos_orig, ino, ent, j, necesarios, libres;
     EXT_SIMPLE_INODE *orig, *nuevo;
 
-    (void)fich;   /* used in the next commit */
 
     if (origen[0] == '\0' || destino[0] == '\0') {
         printf("Usage: copy <source> <destination>\n");
@@ -336,7 +335,8 @@ static int Copiar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
         sb->s_free_blocks_count--;
         nuevo->i_nbloque[j] = (unsigned short int)b_nuevo;
         memcpy(&datos[b_nuevo], &datos[b_orig], SIZE_BLOQUE);
-        /* next commit: write this block to the file here */
+        
+	 GrabarBloque(fich, b_nuevo, &datos[b_nuevo], SIZE_BLOQUE);
     }
 
     /* Directory entry */
@@ -441,8 +441,10 @@ int main(void)
         }	
 	
 	if (strcmp(orden, "copy") == 0 || strcmp(orden, "Copy") == 0) {
-            Copiar(directorio, &ext_blq_inodos, &ext_bytemaps, &ext_superblock,
-                   datosfich, fent, argumento1, argumento2);
+            if (Copiar(directorio, &ext_blq_inodos, &ext_bytemaps,
+                       &ext_superblock, datosfich, fent, argumento1, argumento2))
+                GrabarMetadatos(fent, &ext_superblock, &ext_bytemaps,
+                                &ext_blq_inodos, directorio);
             continue;
         }
 
